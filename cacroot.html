@@ -1,0 +1,513 @@
+﻿<!doctype html>
+
+<html lang="es">
+
+<head>
+
+<meta charset="utf-8"/>
+
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+
+<title>Planta con buscador de tornos</title>
+
+<style>
+
+  :root{
+
+    --bg:#0f172a; --panel:#0b1424; --green:#22c55e; --red:#ef4444;
+
+    --fill:#cbd5e1; --stroke:#64748b; --border:#334155; --ink:#e6f1ff;
+
+    --shadow: 0 8px 22px rgba(0,0,0,.35);
+
+  }
+
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+
+  header{padding:10px 14px;background:var(--panel);display:flex;gap:10px;align-items:center}
+
+  input[type="text"]{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#1f2a44;color:var(--ink)}
+
+  .wrap{padding:14px;display:grid;place-items:center}
+
+  .stage{position:relative;width:100%;display:grid;place-items:center}
+
+  svg{width:96vw;max-width:1400px;height:74vh;min-height:420px;background:#0b1220;border:2px solid var(--border);border-radius:12px}
+
+  #planta{fill:var(--fill);stroke:var(--stroke);stroke-width:3}
+
+  rect.machine{fill:var(--green);stroke:#fff;stroke-width:1;cursor:pointer}
+
+  rect.machine.sel{fill:var(--red);filter: drop-shadow(0 0 6px rgba(239,68,68,.6));}
+
+  text.label{font-size:11px;fill:#e6f1ff;pointer-events:none}
+
+
+
+  /* Tooltip flotante */
+
+  .tip{
+
+    position:fixed; z-index:1000; width:280px; max-width:70vw;
+
+    background:#0b1424; border:1px solid var(--border); border-radius:12px;
+
+    box-shadow: var(--shadow); overflow:hidden; display:none;
+
+  }
+
+  .tip header{background:#0f1b31; padding:10px 12px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px}
+
+  .tip header .title{font-weight:600}
+
+  .tip .body{display:grid; gap:8px; padding:10px 12px}
+
+  .tip .photo{width:100%; aspect-ratio:4/3; background:#0d1a2b; border:1px solid #213150; border-radius:8px; overflow:hidden; display:grid; place-items:center}
+
+  .tip .photo img{width:100%; height:100%; object-fit:cover}
+
+  .kv{display:grid; grid-template-columns:90px 1fr; gap:6px 10px; font-size:.95rem}
+
+  .kv .k{color:#9fb3c8}
+
+  .pill{display:inline-block; padding:2px 8px; border:1px solid #24344f; border-radius:999px; background:#0e1624; font-size:.8rem; color:#cfe1ff}
+
+  .tip .close{
+
+    margin-left:auto; background:#132344; color:#cfe1ff; border:1px solid #25406f; border-radius:8px; padding:6px 8px; cursor:pointer;
+
+  }
+
+</style>
+
+</head>
+
+<body>
+
+
+
+<header>
+
+  <input id="search" type="text" placeholder="Escribe número de torno y pulsa Enter (vacío = reset)"/>
+
+</header>
+
+
+
+<div class="wrap">
+
+  <div class="stage" id="stage">
+
+    <svg id="svg" viewBox="0 0 1600 850">
+
+      <polygon id="planta"></polygon>
+
+      <g id="tornos"></g>
+
+    </svg>
+
+
+
+    <!-- Tooltip flotante -->
+
+    <div id="tip" class="tip" role="dialog" aria-live="polite">
+
+      <header>
+
+        <div id="tipTitle" class="title">Torno</div>
+
+        <span id="tipPill" class="pill">—</span>
+
+        <button id="tipClose" class="close" title="Cerrar">Cerrar</button>
+
+      </header>
+
+      <div class="body">
+
+        <div class="photo"><img id="tipImg" alt="Foto del torno"></div>
+
+        <div class="kv">
+
+          <div class="k">Número</div><div id="f_num">—</div>
+
+          <div class="k">Modelo</div><div id="f_model">—</div>
+
+          <div class="k">Año</div><div id="f_year">—</div>
+
+          <div class="k">Estado</div><div id="f_status">—</div>
+
+          <div class="k">Últ. rev.</div><div id="f_last">—</div>
+
+          <div class="k">Notas</div><div id="f_notes">—</div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+
+
+<script>
+
+// ====== DATOS GEOMÉTRICOS (silueta + tornos) ======
+
+const data = {
+
+  "silueta": [
+
+    {"x":7.7,"y":140.9},{"x":7.7,"y":254.4},{"x":70.5,"y":280.8},{"x":125.5,"y":283},
+
+    {"x":126.6,"y":310.5},{"x":214.7,"y":311.6},{"x":215.8,"y":363.4},{"x":515.3,"y":490},
+
+    {"x":809.4,"y":490},{"x":808.3,"y":610},{"x":916.2,"y":662.9},{"x":1118.8,"y":664},
+
+    {"x":1118.8,"y":768.6},{"x":1440.3,"y":767.5},{"x":1497.6,"y":671.7},{"x":1497.6,"y":495.5},
+
+    {"x":1420.5,"y":496.6},{"x":1422.7,"y":288.5},{"x":1406.2,"y":288.5},{"x":1404,"y":65},
+
+    {"x":1292.8,"y":65},{"x":1290.6,"y":95.8},{"x":1023,"y":95.8},{"x":1021.9,"y":58.4},
+
+    {"x":953.6,"y":55.1},{"x":954.7,"y":69.4},{"x":920.6,"y":71.6},{"x":917.3,"y":85.9},
+
+    {"x":705.8,"y":84.8},{"x":707,"y":56.2},{"x":625.5,"y":56.2},{"x":621.1,"y":84.8},
+
+    {"x":192.7,"y":85.9},{"x":189.4,"y":2.2},{"x":104.6,"y":2.2},{"x":103.5,"y":140.9}
+
+  ],
+
+  // 👉 Pon aquí tu lista completa de tornos. Para el ejemplo pongo unos cuantos:
+
+  "tornos": [
+
+    {"num":"226","x":54,"y":192.7},{"num":"70","x":88.1,"y":193.8},{"num":"117","x":121.1,"y":196}
+
+  ]
+
+};
+
+
+
+// ====== CATÁLOGO (metadatos por número) ======
+
+// Rellena lo que tengas; si falta, se usan valores por defecto y foto placeholder.
+
+const catalog = {
+
+  "226": {modelo:"Mazak Quick Turn", year:2018, status:"Operativo", last:"2025-07-10", notes:"Eje C OK"},
+
+  "70":  {modelo:"Haas ST-20",       year:2016, status:"Mantenimiento", last:"2025-08-01", notes:"Vibración leve"},
+
+  "117": {modelo:"DMG CTX",          year:2019, status:"Operativo", last:"2025-06-18", notes:"Cambio refrigerante"},
+
+  // ... añade más si quieres
+
+};
+
+
+
+// ====== PLACEHOLDER embebido para imágenes que no existan ======
+
+const PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+
+     <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#0b1a2b"/><stop offset="1" stop-color="#12284a"/></linearGradient></defs>
+
+     <rect width="400" height="300" fill="url(#g)"/>
+
+     <text x="200" y="150" fill="#cfe1ff" font-size="22" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,Segoe UI,Arial">Sin foto</text>
+
+   </svg>`
+
+);
+
+
+
+// ====== REFERENCIAS DOM ======
+
+const stage = document.getElementById('stage');
+
+const svg   = document.getElementById("svg");
+
+const planta= document.getElementById("planta");
+
+const gTornos = document.getElementById("tornos");
+
+const search = document.getElementById("search");
+
+const tip   = document.getElementById('tip');
+
+const tipTitle = document.getElementById('tipTitle');
+
+const tipPill  = document.getElementById('tipPill');
+
+const tipImg   = document.getElementById('tipImg');
+
+const f_num = document.getElementById('f_num');
+
+const f_model = document.getElementById('f_model');
+
+const f_year = document.getElementById('f_year');
+
+const f_status = document.getElementById('f_status');
+
+const f_last = document.getElementById('f_last');
+
+const f_notes = document.getElementById('f_notes');
+
+const tipClose = document.getElementById('tipClose');
+
+
+
+// ====== DIBUJAR SILUETA ======
+
+planta.setAttribute("points", data.silueta.map(p => `${p.x},${p.y}`).join(" "));
+
+
+
+// ====== PARÁMETROS RECTÁNGULO TORNO ======
+
+const sizeW = 12, sizeH = 7, rx = 1.5;
+
+
+
+// ====== DIBUJAR TORNOS ======
+
+data.tornos.forEach(t => {
+
+  const rect = document.createElementNS("http://www.w3.org/2000/svg","rect");
+
+  rect.setAttribute("x", t.x - sizeW/2);
+
+  rect.setAttribute("y", t.y - sizeH/2);
+
+  rect.setAttribute("width", sizeW);
+
+  rect.setAttribute("height", sizeH);
+
+  rect.setAttribute("rx", rx);
+
+  rect.classList.add("machine");
+
+  rect.dataset.num = String(t.num);
+
+  rect.addEventListener("click", ()=>selectTorno(String(t.num)));
+
+  gTornos.appendChild(rect);
+
+
+
+  const lbl = document.createElementNS("http://www.w3.org/2000/svg","text");
+
+  lbl.setAttribute("x", t.x + sizeW/2 + 3);
+
+  lbl.setAttribute("y", t.y + 3);
+
+  lbl.textContent = t.num;
+
+  lbl.classList.add("label");
+
+  gTornos.appendChild(lbl);
+
+});
+
+
+
+// ====== SELECCIÓN ======
+
+function clearSel(){
+
+  document.querySelectorAll("rect.machine").forEach(r=>r.classList.remove("sel"));
+
+  hideTip();
+
+}
+
+
+
+function selectTorno(num){
+
+  clearSel();
+
+  const rects = [...document.querySelectorAll("rect.machine")];
+
+  const target = rects.find(r => r.dataset.num === num);
+
+  if(!target) return;
+
+  target.classList.add("sel");
+
+  showTipForRect(target);
+
+}
+
+
+
+// ====== BUSCADOR ======
+
+search.addEventListener("keydown", e=>{
+
+  if(e.key === "Enter"){
+
+    const q = search.value.trim();
+
+    if(!q){ clearSel(); }
+
+    else { selectTorno(q); }
+
+  } else if(e.key === "Escape"){
+
+    search.value = ""; clearSel();
+
+  }
+
+});
+
+
+
+// ====== TOOLTIP (contenido + posición) ======
+
+let currentTarget = null;
+
+
+
+function showTipForRect(rect){
+
+  currentTarget = rect;
+
+  const num = rect.dataset.num;
+
+  tipTitle.textContent = "Torno";
+
+  tipPill.textContent  = "Nº " + num;
+
+
+
+  // Datos de catálogo (con defaults)
+
+  const meta = catalog[num] || {};
+
+  f_num.textContent   = num;
+
+  f_model.textContent = meta.modelo || "—";
+
+  f_year.textContent  = meta.year ?? "—";
+
+  f_status.textContent= meta.status || "—";
+
+  f_last.textContent  = meta.last || "—";
+
+  f_notes.textContent = meta.notes || "—";
+
+
+
+  // Imagen: si tienes tus fotos en /images/tornos/NUM.jpg, déjalo así
+
+  const guessed = `images/tornos/${num}.jpg`;
+
+  tipImg.onerror = ()=> { tipImg.onerror = null; tipImg.src = PLACEHOLDER; };
+
+  tipImg.src = meta.foto || guessed;
+
+
+
+  // Posicionar cerca del rectángulo (por la derecha); si no cabe, a la izquierda.
+
+  placeTip(rect);
+
+  tip.style.display = 'block';
+
+}
+
+
+
+function hideTip(){
+
+  tip.style.display = 'none';
+
+  currentTarget = null;
+
+}
+
+
+
+function placeTip(rect){
+
+  const rb = rect.getBoundingClientRect();
+
+  const tb = tip.getBoundingClientRect();
+
+  const margin = 10;
+
+  let left = rb.right + margin;
+
+  let top  = rb.top + (rb.height/2) - (tb.height/2);
+
+
+
+  // Ajustes a los bordes de pantalla
+
+  const vw = window.innerWidth, vh = window.innerHeight;
+
+  if (left + tb.width > vw - margin) left = rb.left - margin - tb.width; // pasa a la izquierda
+
+  if (left < margin) left = margin;
+
+
+
+  if (top < margin) top = margin;
+
+  if (top + tb.height > vh - margin) top = vh - margin - tb.height;
+
+
+
+  // Aplicar
+
+  tip.style.left = `${left}px`;
+
+  tip.style.top  = `${top}px`;
+
+}
+
+
+
+// Recolocar el tooltip al redimensionar/rotar pantalla si está visible
+
+window.addEventListener('resize', ()=>{
+
+  if (tip.style.display === 'block' && currentTarget) placeTip(currentTarget);
+
+});
+
+
+
+// Cerrar tooltip
+
+tipClose.addEventListener('click', hideTip);
+
+
+
+// Cerrar tooltip al hacer click fuera (opcional)
+
+document.addEventListener('pointerdown', (e)=>{
+
+  if (!tip.contains(e.target) && !e.target.classList.contains('machine')) {
+
+    hideTip();
+
+    clearSel();
+
+  }
+
+});
+
+</script>
+
+</body>
+
+</html>
